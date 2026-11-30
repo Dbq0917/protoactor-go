@@ -9,8 +9,9 @@ type unboundedMailboxQueue struct {
 	userMailbox *goring.Queue
 }
 
-func (q *unboundedMailboxQueue) Push(m interface{}) {
+func (q *unboundedMailboxQueue) Push(m interface{}) error {
 	q.userMailbox.Push(m)
+	return nil
 }
 
 func (q *unboundedMailboxQueue) Pop() interface{} {

@@ -40,7 +40,7 @@ func NewDeadLetter(actorSystem *ActorSystem) *deadLetterProcess {
 
 			if _, isIgnoreDeadLetter := deadLetter.Message.(IgnoreDeadLetterLogging); !isIgnoreDeadLetter {
 				if shouldThrottle() == Open {
-					actorSystem.Logger().Info("[DeadLetter]", slog.Any("pid", deadLetter.PID), slog.Any("message", deadLetter.Message), slog.Any("sender", deadLetter.Sender))
+					actorSystem.Logger().Info("[DeadLetter]", slog.Any("pid", deadLetter.PID), slog.Any("message", deadLetter.Message), slog.Any("sender", deadLetter.Sender), slog.String("reason", deadLetter.Reason))
 				}
 			}
 		}
@@ -69,9 +69,15 @@ type DeadLetterEvent struct {
 	PID     *PID        // The invalid process, to which the message was sent
 	Message interface{} // The message that could not be delivered
 	Sender  *PID        // the process that sent the Message
+	Reason  string      // why the message could not be delivered
 }
 
 func (dp *deadLetterProcess) SendUserMessage(pid *PID, message interface{}) {
+	dp.SendUserMessageWithReason(pid, message, "")
+}
+
+// SendUserMessageWithReason sends a user message to the dead letter channel with a delivery failure reason.
+func (dp *deadLetterProcess) SendUserMessageWithReason(pid *PID, message interface{}, reason string) {
 	// unwrap the incoming envelope to access the actual message and sender
 	_, msg, sender := UnwrapEnvelope(message)
 
@@ -93,6 +99,7 @@ func (dp *deadLetterProcess) SendUserMessage(pid *PID, message interface{}) {
 		PID:     pid,
 		Message: msg,
 		Sender:  sender,
+		Reason:  reason,
 	})
 }
 

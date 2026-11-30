@@ -1,6 +1,7 @@
 package actor
 
 import (
+	"log/slog"
 	"runtime"
 	"sync/atomic"
 
@@ -20,6 +21,10 @@ type MessageInvoker interface {
 	InvokeSystemMessage(interface{})
 	InvokeUserMessage(interface{})
 	EscalateFailure(reason interface{}, message interface{})
+}
+
+type deadLetterSender interface {
+	SendDeadLetter(message interface{}, reason string)
 }
 
 // Mailbox interface is used to enqueue messages to the mailbox
@@ -49,6 +54,7 @@ type defaultMailbox struct {
 	invoker         MessageInvoker
 	dispatcher      Dispatcher
 	middlewares     []MailboxMiddleware
+	deadLetter      func(message interface{}, reason string)
 }
 
 func (m *defaultMailbox) PostUserMessage(message interface{}) {
@@ -75,7 +81,10 @@ func (m *defaultMailbox) PostUserMessage(message interface{}) {
 	for _, ms := range m.middlewares {
 		ms.MessagePosted(message)
 	}
-	m.userMailbox.Push(message)
+	if err := m.userMailbox.Push(message); err != nil {
+		m.sendToDeadLetter(message, err.Error())
+		return
+	}
 	atomic.AddInt32(&m.userMessages, 1)
 	m.schedule()
 }
@@ -92,6 +101,18 @@ func (m *defaultMailbox) PostSystemMessage(message interface{}) {
 func (m *defaultMailbox) RegisterHandlers(invoker MessageInvoker, dispatcher Dispatcher) {
 	m.invoker = invoker
 	m.dispatcher = dispatcher
+	if sender, ok := invoker.(deadLetterSender); ok {
+		m.deadLetter = sender.SendDeadLetter
+	}
+}
+
+func (m *defaultMailbox) sendToDeadLetter(message interface{}, reason string) {
+	if m.deadLetter != nil {
+		m.deadLetter(message, reason)
+		return
+	}
+
+	slog.Default().Error("mailbox dropped message", slog.String("reason", reason), slog.Any("message", message))
 }
 
 func (m *defaultMailbox) schedule() {

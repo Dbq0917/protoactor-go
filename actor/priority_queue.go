@@ -44,7 +44,7 @@ func NewPriorityQueue(queueProducer func() queue) *priorityQueue {
 	return q
 }
 
-func (q *priorityQueue) Push(item interface{}) {
+func (q *priorityQueue) Push(item interface{}) error {
 	itemPriority := DefaultPriority
 
 	if priorityItem, ok := item.(PriorityMessage); ok {
@@ -57,7 +57,7 @@ func (q *priorityQueue) Push(item interface{}) {
 		}
 	}
 
-	q.priorityQueues[itemPriority].Push(item)
+	return q.priorityQueues[itemPriority].Push(item)
 }
 
 func (q *priorityQueue) Pop() interface{} {

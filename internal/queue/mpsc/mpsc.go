@@ -31,7 +31,7 @@ func New() *Queue {
 // Push adds x to the back of the queue.
 //
 // Push can be safely called from multiple goroutines
-func (q *Queue) Push(x interface{}) {
+func (q *Queue) Push(x interface{}) error {
 	n := new(node)
 	n.val = x
 	// current producer acquires head node
@@ -39,6 +39,7 @@ func (q *Queue) Push(x interface{}) {
 
 	// release node to consumer
 	atomic.StorePointer((*unsafe.Pointer)(unsafe.Pointer(&prev.next)), unsafe.Pointer(n))
+	return nil
 }
 
 // Pop removes the item from the front of the queue or nil if the queue is empty

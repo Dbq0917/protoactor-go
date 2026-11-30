@@ -317,6 +317,11 @@ func (ctx *actorContext) sendUserMessage(pid *PID, message interface{}) {
 	}
 }
 
+// SendDeadLetter sends a message that could not be enqueued to the dead letter channel.
+func (ctx *actorContext) SendDeadLetter(message interface{}, reason string) {
+	ctx.actorSystem.DeadLetter.SendUserMessageWithReason(ctx.self, message, reason)
+}
+
 func (ctx *actorContext) Request(pid *PID, message interface{}) {
 	env := &MessageEnvelope{
 		Header:  nil,

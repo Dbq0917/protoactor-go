@@ -152,3 +152,46 @@ func TestMailboxUserMessageCount(t *testing.T) {
 	wg.Wait()
 	time.Sleep(100 * time.Millisecond)
 }
+
+type boundedMailboxDeadLetterRecorder struct {
+	messages []interface{}
+	reasons  []string
+}
+
+func (*boundedMailboxDeadLetterRecorder) InvokeSystemMessage(interface{}) {}
+
+func (*boundedMailboxDeadLetterRecorder) InvokeUserMessage(interface{}) {}
+
+func (*boundedMailboxDeadLetterRecorder) EscalateFailure(interface{}, interface{}) {}
+
+func (r *boundedMailboxDeadLetterRecorder) SendDeadLetter(message interface{}, reason string) {
+	r.messages = append(r.messages, message)
+	r.reasons = append(r.reasons, reason)
+}
+
+type boundedMailboxNoopDispatcher struct{}
+
+func (boundedMailboxNoopDispatcher) Schedule(func()) {}
+
+func (boundedMailboxNoopDispatcher) Throughput() int {
+	return 300
+}
+
+func TestBoundedMailboxFullCountsAcceptedAndDeadLetters(t *testing.T) {
+	size := 1000
+	total := 5000
+	q := Bounded(size)()
+	recorder := &boundedMailboxDeadLetterRecorder{}
+	q.RegisterHandlers(recorder, boundedMailboxNoopDispatcher{})
+
+	for i := 0; i < total; i++ {
+		q.PostUserMessage(i)
+	}
+
+	assert.Equal(t, size, q.UserMessageCount())
+	assert.Len(t, recorder.messages, total-size)
+	assert.Equal(t, total, q.UserMessageCount()+len(recorder.messages))
+	for _, reason := range recorder.reasons {
+		assert.Equal(t, ErrMailboxFull.Error(), reason)
+	}
+}
